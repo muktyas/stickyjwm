@@ -3,6 +3,7 @@
 # 220321 partition screen into three height (h1 and h2 line as border)
 #        and three width (w1 and w2 line as border)
 # 260718 pos1,2,3 up maximized and pos 7,8,9 down do nothing, set margin_bottom to 25 
+# 261127 add cache monitors-active to speed up xrandr if monitors more than one 
 
 wd=`echo /tmp$HOME/.stickyjwm`
 #echo "$wd"
@@ -22,8 +23,11 @@ margin_left=0
 margin_bottom=25
 margin_right=0
 
-# list all active monitors and sort it by x coordinate
-xrandr --listactivemonitors|grep x|awk -F '[ +x/]' '{print $4,$5-'$margin_left'-'$margin_right',$7-'$margin_top'-'$margin_bottom',$9+'$margin_left',$10+'$margin_top'}'|sed 's/*//g'|sort -k4,4n > "$wd"/monitors-active
+# Jalankan xrandr HANYA jika file cache belum ada atau ada argumen -r
+if [ ! -f "$wd"/monitors-active ] || [ "$1" = "-r" ]; then
+    xrandr --listactivemonitors | grep x | awk -F '[ +x/]' '{print $4,$5-'$margin_left'-'$margin_right',$7-'$margin_top'-'$margin_bottom',$9+'$margin_left',$10+'$margin_top'}' | sed 's/*//g' | sort -k4,4n > "$wd"/monitors-active
+    [ "$1" = "-r" ] && exit 0
+fi
 
 # debug
 # name	w	h	x	y of monitor
@@ -33,14 +37,15 @@ xrandr --listactivemonitors|grep x|awk -F '[ +x/]' '{print $4,$5-'$margin_left'-
 
 ## Get window position information
 if [ ! -d "$wd"/info ];then mkdir -p "$wd"/info; fi
-id_window=$(xprop -root|awk '/_NET_ACTIVE_WINDOW\(WINDOW\)/{print $NF}')
-xwininfo -id $id_window>"$wd"/info/$id_window
-w_window=`awk '/Width/{print $2}' "$wd"/info/$id_window`
-h_window=`awk '/Height/{print $2}' "$wd"/info/$id_window`
-x_window=`awk '/Absolute upper-left X/{print $4}' "$wd"/info/$id_window`
-y_window=`awk '/Absolute upper-left Y/{print $4}' "$wd"/info/$id_window`
-border=`awk '/Relative upper-left X/{print $4}' "$wd"/info/$id_window`
-title=`awk '/Relative upper-left Y/{print $4}' "$wd"/info/$id_window`
+id_window=$(xprop -root _NET_ACTIVE_WINDOW | awk '{print $NF}')
+eval $(xwininfo -id "$id_window" | awk '
+  /Width:/ {print "w_window="$2}
+  /Height:/ {print "h_window="$2}
+  /Absolute upper-left X:/ {print "x_window="$4}
+  /Absolute upper-left Y:/ {print "y_window="$4}
+  /Relative upper-left X:/ {print "border="$4}
+  /Relative upper-left Y:/ {print "title="$4}
+')
 
 # got the center coordinate of window
 cx_window=$(( $x_window + $w_window / 2 ))
